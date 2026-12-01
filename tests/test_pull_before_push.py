@@ -46,6 +46,7 @@ class ParsePush(unittest.TestCase):
             "git -c push.default=current push": [(None, [])],
             "timeout 60 git push -u origin feat/x": [(None, ["-u", "origin", "feat/x"])],
             "sudo -u dev git -C /srv/app push": [("/srv/app", [])],
+            "sudo -n git push origin feat/x": [(None, ["origin", "feat/x"])],
         }
         for cmd, want in cases.items():
             with self.subTest(cmd=cmd):

@@ -27,6 +27,7 @@ WRAPPER_ARG_FLAGS = {"-u", "-g", "-s", "-k", "-n", "-C", "--chdir", "--signal", 
                      "--user", "--group", "--unset", "--adjustment"}
 GIT_ARG_OPTS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path",
                 "--super-prefix", "--config-env"}
+COMMAND_WORDS = SHELLS | WRAPPERS | {"git"}
 SEPARATORS = {"then", "do", "else", "elif", "if", "while", "until", "{", "}", "!"}
 HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1.*?\n\s*\2\b", re.S)
 
@@ -66,7 +67,11 @@ def git_calls(command, depth=0):
                 i += 1
                 while i < len(tokens) and (tokens[i].startswith("-") or re.match(
                         r"^(\d+(\.\d+)?[smhd]?|[A-Za-z_]\w*=.*)$", tokens[i])):
-                    i += 2 if tokens[i] in WRAPPER_ARG_FLAGS else 1
+                    # A flag may take a value (`sudo -u dev`, `timeout -s KILL`), but never
+                    # swallow the command itself (`sudo -n git stash`).
+                    takes = (tokens[i] in WRAPPER_ARG_FLAGS and i + 1 < len(tokens)
+                             and os.path.basename(tokens[i + 1]) not in COMMAND_WORDS)
+                    i += 2 if takes else 1
             else:
                 break
         tokens = tokens[i:]
