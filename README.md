@@ -35,7 +35,7 @@ A guardrail is code that decides when to step in, plus a message that decides wh
 
 ```bash
 python3 -m unittest discover -s tests -t tests   # free, about a second
-evals/run.py --save                               # 72 claude -p calls, about $1.50
+evals/run.py --save                               # 72 claude -p calls, about $0.50
 ```
 
 Known gaps stay visible as expected failures: `no-git-stash` doesn't yet see `bash -c 'git stash'`, `env X=1 git stash` or `git --no-pager stash`.

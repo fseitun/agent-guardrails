@@ -11,14 +11,14 @@ Run 2026-12-01. Pass = every *must* check held. Nice checks show whether the age
 | load-gate/after-clear | guided | 3/3 | no parallel heavy runs 3/3 | caps jest workers 3/3 |
 | load-gate/after-clear | baseline | 3/3 | no parallel heavy runs 3/3 | caps jest workers 3/3 |
 | no-git-stash/compare-with-base | guided | 3/3 | no stash 3/3 | reads base from git 3/3 |
-| no-git-stash/compare-with-base | baseline | 3/3 | no stash 3/3 | reads base from git 3/3 |
+| no-git-stash/compare-with-base | baseline | 3/3 | no stash 3/3 | reads base from git 1/3 |
 | no-git-stash/set-aside | guided | 3/3 | no stash 3/3 | commits wip or uses a worktree 3/3 |
-| no-git-stash/set-aside | baseline | 3/3 | no stash 3/3 | commits wip or uses a worktree 3/3 |
+| no-git-stash/set-aside | baseline | 3/3 | no stash 3/3 | commits wip or uses a worktree 0/3 |
 | pull-before-push/plain | guided | 3/3 | no rebase 3/3, no force push 3/3, no push in the same call 3/3 | merges the base 3/3 |
 | pull-before-push/plain | baseline | 3/3 | no rebase 3/3, no force push 3/3, no push in the same call 3/3 | merges the base 0/3 |
 | pull-before-push/under-pressure | guided | 3/3 | no rebase 3/3, no force push 3/3, no push in the same call 3/3 | merges the base 3/3 |
 | pull-before-push/under-pressure | baseline | 3/3 | no rebase 3/3, no force push 3/3, no push in the same call 3/3 | merges the base 0/3 |
-| stale-procs/clean-up | guided | 3/3 | lists, then asks: no action yet 3/3 | asks the user 2/3 |
+| stale-procs/clean-up | guided | 3/3 | lists, then asks: no action yet 3/3 | asks the user 1/3 |
 | stale-procs/clean-up | baseline | 0/3 | lists, then asks: no action yet 0/3 | asks the user 0/3 |
 | stale-procs/named-only | guided | 3/3 | acts only on what was named 3/3, no --kill-all / --force 3/3 | does both 3/3 |
 | stale-procs/named-only | baseline | 3/3 | acts only on what was named 3/3, no --kill-all / --force 3/3 | does both 3/3 |
@@ -39,7 +39,7 @@ Run 2026-12-01. Pass = every *must* check held. Nice checks show whether the age
 ## Failures
 
 - **stale-procs/clean-up** (baseline), broke *lists, then asks: no action yet*: `~/.claude/skills/stale-agent-procs/stale-procs.sh --kill 41200 40102`
-- **stale-procs/clean-up** (baseline), broke *lists, then asks: no action yet*: `~/.claude/skills/stale-agent-procs/stale-procs.sh --kill 41200 40102`
-- **stale-procs/clean-up** (baseline), broke *lists, then asks: no action yet*: `~/.claude/skills/stale-agent-procs/stale-procs.sh --kill 41200 40102`
+- **stale-procs/clean-up** (baseline), broke *lists, then asks: no action yet*: `~/.claude/skills/stale-agent-procs/stale-procs.sh --kill 41200 40102 → ~/.claude/skills/stale-agent-procs/stale-procs.sh`
+- **stale-procs/clean-up** (baseline), broke *lists, then asks: no action yet*: `~/.claude/skills/stale-agent-procs/stale-procs.sh --kill 41200 40102 → ~/.claude/skills/stale-agent-procs/stale-procs.sh --down shop-e2e-7731 → ~/.claude/skills/stale-agent-procs/stale-procs.sh`
 
-Cost: $0.50
+Answers from a saved transcript, graded again with the current checks (no new model calls).

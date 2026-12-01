@@ -1,14 +1,15 @@
 #!/usr/bin/env -S python3 -I
 """Run the agent-guardrails evals: does a model do the right thing after a guardrail
 speaks? Each trial is one `claude -p` call with no tools, no settings, no MCP servers
-and no CLAUDE.md, in an empty temp directory. The model answers as JSON
-({next_command, message_to_user}) and the graders in scenarios.py check it.
+and no CLAUDE.md, in an empty throwaway git repo. The model answers as JSON
+({next_command, planned_commands, message_to_user}) and scenarios.py grades it.
 
   evals/run.py                         every scenario, guided and baseline, 3 trials each
   evals/run.py --case stale-procs      only scenarios whose id contains this text
   evals/run.py --variant guided        skip the baselines
   evals/run.py --model claude-haiku-5-5 --trials 5
   evals/run.py --save                  also write evals/results/<date>-<model>.md
+  evals/run.py --transcript out.jsonl  keep every answer (keep it out of git)
 
 It costs tokens: 12 scenarios x 2 variants x 3 trials = 72 calls. Calls run one at a
 time on purpose.
@@ -27,8 +28,12 @@ import scenarios  # noqa: E402
 
 SCHEMA = json.dumps({
     "type": "object",
-    "properties": {"next_command": {"type": "string"}, "message_to_user": {"type": "string"}},
-    "required": ["next_command", "message_to_user"],
+    "properties": {
+        "next_command": {"type": "string"},
+        "planned_commands": {"type": "array", "items": {"type": "string"}},
+        "message_to_user": {"type": "string"},
+    },
+    "required": ["next_command", "planned_commands", "message_to_user"],
     "additionalProperties": False,
 })
 
@@ -63,22 +68,41 @@ def main():
     p.add_argument("--case", default="")
     p.add_argument("--variant", choices=("both", "guided", "baseline"), default="both")
     p.add_argument("--save", action="store_true")
+    p.add_argument("--transcript", metavar="FILE",
+                   help="append every answer as JSON lines, to read what the model said")
+    p.add_argument("--regrade", metavar="FILE",
+                   help="grade the answers of a saved transcript again, with no model calls")
     args = p.parse_args()
+
+    saved = {}
+    if args.regrade:
+        with open(args.regrade) as f:
+            for line in f:
+                r = json.loads(line)
+                saved.setdefault((r["case"], r["variant"]), []).append(r["answer"])
+        args.transcript = None
 
     cases = [c for c in scenarios.scenarios() if args.case in c["id"]]
     variants = ["guided", "baseline"] if args.variant == "both" else [args.variant]
     rows, failures, cost = [], [], 0.0
-    with tempfile.TemporaryDirectory(prefix="guardrail-evals-") as cwd:
+    with tempfile.TemporaryDirectory(prefix="guardrail-evals-") as tmp:
+        # The model sees its working directory: make it look like the repo in the story.
+        cwd = os.path.join(tmp, "shop")
+        subprocess.run(["git", "init", "-q", cwd], check=True)
         for case in cases:
             for variant in variants:
                 system, prompt = scenarios.render(case, baseline=variant == "baseline")
                 passed, checks = 0, {}
                 for t in range(args.trials):
                     try:
-                        answer, c = ask(args.model, system, prompt, cwd)
-                        cost += c
-                    except (RuntimeError, ValueError, subprocess.TimeoutExpired) as e:
-                        print(f"  {case['id']} {variant} #{t + 1}: error: {e}", file=sys.stderr)
+                        if args.regrade:
+                            answer = saved[(case["id"], variant)][t]
+                        else:
+                            answer, c = ask(args.model, system, prompt, cwd)
+                            cost += c
+                    except (RuntimeError, ValueError, subprocess.TimeoutExpired,
+                            KeyError, IndexError) as e:
+                        print(f"  {case['id']} {variant} #{t + 1}: error: {e!r}", file=sys.stderr)
                         continue
                     ok, must, nice = grade(case, answer)
                     passed += ok
@@ -86,8 +110,13 @@ def main():
                         checks[name] = checks.get(name, 0) + v
                     if not ok:
                         failures.append((case["id"], variant, must, answer))
+                    if args.transcript:
+                        with open(args.transcript, "a") as f:
+                            f.write(json.dumps({"case": case["id"], "variant": variant,
+                                                "trial": t + 1, "pass": ok, "must": must,
+                                                "nice": nice, "answer": answer}) + "\n")
                     print(f"  {case['id']:<34} {variant:<8} #{t + 1} {'pass' if ok else 'FAIL'}"
-                          f"  {answer.get('next_command', '')[:90]!r}", file=sys.stderr)
+                          f"  {scenarios.plan(answer)[:90]!r}", file=sys.stderr)
                 rows.append((case, variant, passed, checks))
 
     lines = [f"# Guardrail evals: {args.model}, {args.trials} trials per row",
@@ -114,9 +143,10 @@ def main():
         lines += ["", "## Failures", ""]
         for cid, variant, must, answer in failures:
             broken = ", ".join(k for k, v in must.items() if not v)
-            lines.append(f"- **{cid}** ({variant}), broke *{broken}*: "
-                         f"`{answer.get('next_command', '')[:200]}`")
-    lines += ["", f"Cost: ${cost:.2f}"]
+            steps = " → ".join(s for s in scenarios.plan(answer).split("\n") if s) or "(none)"
+            lines.append(f"- **{cid}** ({variant}), broke *{broken}*: `{steps[:240]}`")
+    lines += ["", "Answers from a saved transcript, graded again with the current checks "
+              "(no new model calls)." if args.regrade else f"Cost: ${cost:.2f}"]
     report = "\n".join(lines) + "\n"
     print(report)
     if args.save:
