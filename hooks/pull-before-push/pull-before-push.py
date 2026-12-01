@@ -40,12 +40,24 @@ GIT_ARG_OPTS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-p
                 "--super-prefix", "--config-env"}
 COMMAND_WORDS = SHELLS | WRAPPERS | {"git"}
 SEPARATORS = {"then", "do", "else", "elif", "if", "while", "until", "{", "}", "!"}
-HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1.*?\n\s*\2\b", re.S)
+HEREDOC = re.compile(r"<<-?[ \t]*(['\"]?)(\w+)\1([^\n]*)\n(.*?)(?:\n[ \t]*\2[ \t]*(?=\n|$)|$)",
+                     re.S)
+SHELL_TAIL = re.compile(r"(^|[\s;&|(])(bash|sh|zsh|dash)(\s+-\S+)*\s*$")
+
+
+def heredocs(command):
+    """Heredoc bodies are data (a commit message), unless the heredoc feeds a shell."""
+    def repl(m):
+        before = command[command.rfind("\n", 0, m.start()) + 1:m.start()]
+        if SHELL_TAIL.search(before) or re.search(r"\|\s*(bash|sh|zsh|dash)\b", m.group(3)):
+            return f"{m.group(3)} ; {m.group(4)} ; "
+        return f" {m.group(3)}\n"
+    return HEREDOC.sub(repl, command)
 
 
 def segments(command):
     """Simple commands of a shell line, as token lists, honouring quotes."""
-    command = HEREDOC.sub(" ", command)  # heredoc bodies are data (a commit message), not commands
+    command = heredocs(command)
     try:
         lex = shlex.shlex(command.replace("\n", " ; "), posix=True, punctuation_chars=True)
         lex.whitespace_split = True
@@ -91,6 +103,8 @@ def git_calls(command, depth=0):
         head = os.path.basename(tokens[0])
         if head == "cd" and len(tokens) >= 2:
             cd = tokens[1]
+        elif head == "eval" and depth < 3:
+            yield from git_calls(" ".join(tokens[1:]), depth + 1)
         elif head in SHELLS and depth < 3:
             for j in range(1, len(tokens) - 1):
                 if re.match(r"^-[a-z]*c$", tokens[j]):

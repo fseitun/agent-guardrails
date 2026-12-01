@@ -54,6 +54,10 @@ class StashCalls(unittest.TestCase):
         "git --no-pager stash",
         "git -C ../repo --no-pager stash apply",
         "(git stash)",
+        "bash <<'EOF'\ngit stash\nEOF",
+        "cat <<EOF | sh\ngit stash\nEOF",
+        "eval 'git stash'",
+        "eval git stash pop",
     ]
     NOT_A_STASH = [
         "echo git stash",
@@ -61,6 +65,11 @@ class StashCalls(unittest.TestCase):
         "bash -c 'git stash list'",
         "git commit -m \"$(printf 'remove git stash')\"",
     ]
+
+    # A command string piped into a shell is still out of reach: a known gap.
+    @unittest.expectedFailure
+    def test_gap_piped_into_shell(self):
+        self.assertTrue(list(hook.stash_calls("echo 'git stash' | bash")))
 
     def test_wrapped(self):
         for cmd in self.WRAPPED:
