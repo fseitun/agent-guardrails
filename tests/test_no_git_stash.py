@@ -37,19 +37,49 @@ class StashCalls(unittest.TestCase):
             with self.subTest(cmd=cmd):
                 self.assertEqual(list(hook.stash_calls(cmd)), [])
 
-    # Known gaps: forms the parser does not see yet. Each is an expected failure, so the
-    # day one is fixed the run reports an "unexpected success" and the marker comes off.
-    @unittest.expectedFailure
-    def test_gap_shell_c(self):
-        self.assertTrue(list(hook.stash_calls("bash -c 'git stash'")))
+    # Forms an agent reached for that a split-on-separators parser missed.
+    WRAPPED = [
+        "bash -c 'git stash'",
+        "bash -c 'cd app && git stash && npx tsc; git stash pop'",
+        "sh -c \"git -c core.x=y stash\"",
+        "env GIT_TRACE=1 git stash",
+        "env -u GIT_DIR git stash",
+        "sudo -u dev git stash",
+        "nohup git stash pop",
+        "sudo -n git stash",
+        "sudo -k git stash",
+        "timeout -s KILL 30 git stash",
+        "nice -n 10 git stash",
+        "timeout -k 5 30 git stash",
+        "git --no-pager stash",
+        "git -C ../repo --no-pager stash apply",
+        "(git stash)",
+        "bash <<'EOF'\ngit stash\nEOF",
+        "cat <<EOF | sh\ngit stash\nEOF",
+        "eval 'git stash'",
+        "eval git stash pop",
+    ]
+    NOT_A_STASH = [
+        "echo git stash",
+        "git log --grep stash",
+        "bash -c 'git stash list'",
+        "git commit -m \"$(printf 'remove git stash')\"",
+    ]
 
+    # A command string piped into a shell is still out of reach: a known gap.
     @unittest.expectedFailure
-    def test_gap_env_wrapper(self):
-        self.assertTrue(list(hook.stash_calls("env GIT_TRACE=1 git stash")))
+    def test_gap_piped_into_shell(self):
+        self.assertTrue(list(hook.stash_calls("echo 'git stash' | bash")))
 
-    @unittest.expectedFailure
-    def test_gap_git_global_flag(self):
-        self.assertTrue(list(hook.stash_calls("git --no-pager stash")))
+    def test_wrapped(self):
+        for cmd in self.WRAPPED:
+            with self.subTest(cmd=cmd):
+                self.assertTrue(list(hook.stash_calls(cmd)))
+
+    def test_not_a_stash(self):
+        for cmd in self.NOT_A_STASH:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(list(hook.stash_calls(cmd)), [])
 
 
 class AsHook(unittest.TestCase):

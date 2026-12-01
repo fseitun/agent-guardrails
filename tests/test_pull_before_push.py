@@ -37,6 +37,29 @@ class ParsePush(unittest.TestCase):
         got = list(hook.push_segments("git -C /srv/app push"))
         self.assertEqual(got, [("/srv/app", [])])
 
+    def test_wrapped_pushes(self):
+        cases = {
+            "bash -c 'git push origin feat/x'": [(None, ["origin", "feat/x"])],
+            "bash -c 'cd /srv/app && git push'": [("/srv/app", [])],
+            "env GIT_TRACE=1 git push origin feat/x": [(None, ["origin", "feat/x"])],
+            "git --no-pager push origin feat/x": [(None, ["origin", "feat/x"])],
+            "git -c push.default=current push": [(None, [])],
+            "timeout 60 git push -u origin feat/x": [(None, ["-u", "origin", "feat/x"])],
+            "sudo -u dev git -C /srv/app push": [("/srv/app", [])],
+            "sudo -n git push origin feat/x": [(None, ["origin", "feat/x"])],
+            "bash <<'EOF'\ngit push origin feat/x\nEOF": [(None, ["origin", "feat/x"])],
+            "eval 'git push origin feat/x'": [(None, ["origin", "feat/x"])],
+        }
+        for cmd, want in cases.items():
+            with self.subTest(cmd=cmd):
+                self.assertEqual(list(hook.push_segments(cmd)), want)
+
+    def test_not_a_push(self):
+        for cmd in ("echo git push", "git log --grep push", "grep -rn 'git push' docs/",
+                    "git commit -F - <<'EOF'\ngit push later\nEOF"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(list(hook.push_segments(cmd)), [])
+
 
 def git(cwd, *args):
     subprocess.run(["git", "-C", cwd, *args], check=True, capture_output=True, text=True)
