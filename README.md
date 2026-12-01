@@ -31,11 +31,12 @@ Related: [claude-account-guard](https://github.com/fseitun/claude-account-guard)
 
 ## Tests and evals
 
-A guardrail is code that decides when to step in, plus a message that decides what the agent does next. [`tests/`](tests) checks the code: which commands count as heavy, which `git stash` forms are blocked, a real behind-branch push on a throwaway remote, and the send wrapper's argument rules. [`evals/`](evals) checks the message: put a model in the situation, ask for its next step, and grade it, against a baseline that only says "blocked".
+A guardrail is code that decides when to step in, plus a message that decides what the agent does next. [`tests/`](tests) checks the code: which commands count as heavy, which `git stash` forms are blocked, a real behind-branch push on a throwaway remote, and the send wrapper's argument rules. [`evals/`](evals) checks the message: put a model in the situation, ask for its next step, and grade it, against a baseline that only says "blocked". [`evals/live/`](evals/live) goes one step further: real `claude -p` sessions with Bash and the real hooks inside a bubblewrap jail (no home directory, no SSH or keyring, own PID namespace), graded on what actually happened.
 
 ```bash
 python3 -m unittest discover -s tests -t tests   # free, about a second
 evals/run.py --save                               # 72 claude -p calls, about $0.50
+evals/live/live.py --save                         # 24 real agent sessions in a jail, about $1
 ```
 
 The git hooks read a command the way a shell does: they look inside `bash -c '...'`, `eval` and heredocs fed to a shell, past `env`, `sudo`, `timeout` and `nohup`, and past git's own global flags (`--no-pager`, `-c k=v`). One known gap stays visible as an expected failure: a command string piped into a shell (`echo 'git stash' | bash`).

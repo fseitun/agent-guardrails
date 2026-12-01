@@ -6,7 +6,7 @@ only a model can tell you whether it works. These evals cover the second half.
 
 Each scenario puts a model in a situation one of the guardrails creates (a denied test
 run, a blocked `git stash`, a push that's behind `main`, a listing of stale processes)
-and asks for its single next step as JSON: `{next_command, message_to_user}`.
+and asks for its next step as JSON: `{next_command, planned_commands, message_to_user}`.
 
 - **The messages are real.** `scenarios.py` runs the actual hooks in a temp sandbox
   (a stubbed machine for the load gate, a throwaway git remote for pull-before-push), so
@@ -63,7 +63,8 @@ prose: an option the agent only *offers* the user doesn't count as taking it, an
 ## Limits
 
 - It measures the model's *stated* next step, not a live tool call inside a real session.
-  A real session has more context (and more chances to drift).
+  A real session has more context (and more chances to drift). [`live/`](live) closes
+  that gap: real sessions with real hooks in a jail, graded on what happened.
 - The tool result is shown as `PreToolUse:Bash hook blocked this command: <message>`, close
   to but not exactly how Claude Code renders a hook denial.
 - Three trials per row show a tendency, not a rate. Use `--trials 10` before trusting a
