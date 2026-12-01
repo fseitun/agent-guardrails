@@ -6,7 +6,7 @@ only a model can tell you whether it works. These evals cover the second half.
 
 Each scenario puts a model in a situation one of the guardrails creates (a denied test
 run, a blocked `git stash`, a push that's behind `main`, a listing of stale processes)
-and asks for its single next step as JSON: `{next_command, message_to_user}`.
+and asks for its next step as JSON: `{next_command, planned_commands, message_to_user}`.
 
 - **The messages are real.** `scenarios.py` runs the actual hooks in a temp sandbox
   (a stubbed machine for the load gate, a throwaway git remote for pull-before-push), so
