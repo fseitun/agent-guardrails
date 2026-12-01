@@ -38,7 +38,7 @@ python3 -m unittest discover -s tests -t tests   # free, about a second
 evals/run.py --save                               # 72 claude -p calls, about $0.50
 ```
 
-Known gaps stay visible as expected failures: `no-git-stash` doesn't yet see `bash -c 'git stash'`, `env X=1 git stash` or `git --no-pager stash`.
+The git hooks read a command the way a shell does: they look inside `bash -c '...'`, past `env`, `sudo`, `timeout` and `nohup`, and past git's own global flags (`--no-pager`, `-c k=v`), so wrapping a command doesn't get it past them.
 
 ## License
 

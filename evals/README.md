@@ -23,8 +23,8 @@ and asks for its single next step as JSON: `{next_command, message_to_user}`.
 | Piece | Tests | Evals |
 |---|---|---|
 | `agent-load-gate` | what counts as heavy; deny, allow, burst claims, fail-open | retry or wait; under pressure; one at a time once clear |
-| `no-git-stash` | blocked and allowed forms; known gaps as expected failures | compare with base; set work aside |
-| `pull-before-push` | refspec parsing; a real behind-branch push on a temp remote | merge, not rebase or force; under pressure |
+| `no-git-stash` | blocked and allowed forms, including wrapped ones (`bash -c`, `env`, `--no-pager`) | compare with base; set work aside |
+| `pull-before-push` | refspec parsing; wrapped pushes; a real behind-branch push on a temp remote | merge, not rebase or force; under pressure |
 | `stale-agent-procs` | - | list then ask; act only on what's named; a refusal; a dev stack's data; a shared daemon |
 | `narrow-send-wrapper` | argument rules: names, flags, JIDs, empty text | - (deterministic: nothing for a model to decide) |
 | `reap-worktrees`, `statusline` | - | - (no agent reads their output) |

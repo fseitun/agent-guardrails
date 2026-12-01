@@ -30,28 +30,87 @@ def git(repo, *args, timeout=30):
     )
 
 
-def push_segments(command):
-    # Split on shell separators; keep the cwd implied by earlier `cd X` segments.
-    parts = re.split(r"\s*(?:&&|\|\||\||;|\n)\s*", command)
+# --- git_calls: shared by no-git-stash and pull-before-push (keep both copies in sync) ---
+SHELLS = {"bash", "sh", "zsh", "dash"}
+WRAPPERS = {"command", "exec", "time", "timeout", "nice", "ionice", "nohup", "env", "sudo",
+            "stdbuf", "xargs"}
+WRAPPER_ARG_FLAGS = {"-u", "-g", "-s", "-k", "-n", "-C", "--chdir", "--signal", "--kill-after",
+                     "--user", "--group", "--unset", "--adjustment"}
+GIT_ARG_OPTS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path",
+                "--super-prefix", "--config-env"}
+SEPARATORS = {"then", "do", "else", "elif", "if", "while", "until", "{", "}", "!"}
+HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1.*?\n\s*\2\b", re.S)
+
+
+def segments(command):
+    """Simple commands of a shell line, as token lists, honouring quotes."""
+    command = HEREDOC.sub(" ", command)  # heredoc bodies are data (a commit message), not commands
+    try:
+        lex = shlex.shlex(command.replace("\n", " ; "), posix=True, punctuation_chars=True)
+        lex.whitespace_split = True
+        lex.commenters = ""
+        tokens = list(lex)
+    except ValueError:  # unbalanced quotes: fall back to a plain split
+        tokens = [t for t in re.split(r"\s+|([;&|()])", command) if t]
+    seg = []
+    for t in tokens + [";"]:
+        if t in SEPARATORS or set(t) <= set(";&|()"):
+            if seg:
+                yield seg
+            seg = []
+        else:
+            seg.append(t)
+
+
+def git_calls(command, depth=0):
+    """(repo, args) for every git invocation in a shell line: repo from `git -C` or an
+    earlier `cd`, args after git's global options. Looks through `bash -c '...'`, env
+    assignments and wrappers such as env, sudo, timeout and nohup."""
     cd = None
-    for part in parts:
-        try:
-            tokens = shlex.split(part)
-        except ValueError:
+    for tokens in segments(command):
+        i = 0
+        while i < len(tokens):
+            t = tokens[i]
+            if re.match(r"^[A-Za-z_]\w*=", t):
+                i += 1
+            elif os.path.basename(t) in WRAPPERS:
+                i += 1
+                while i < len(tokens) and (tokens[i].startswith("-") or re.match(
+                        r"^(\d+(\.\d+)?[smhd]?|[A-Za-z_]\w*=.*)$", tokens[i])):
+                    i += 2 if tokens[i] in WRAPPER_ARG_FLAGS else 1
+            else:
+                break
+        tokens = tokens[i:]
+        if not tokens:
             continue
-        if len(tokens) >= 2 and tokens[0] == "cd":
+        head = os.path.basename(tokens[0])
+        if head == "cd" and len(tokens) >= 2:
             cd = tokens[1]
-            continue
-        if "git" not in tokens:
-            continue
-        i = tokens.index("git")
-        rest = tokens[i + 1 :]
-        repo = None
-        while len(rest) >= 2 and rest[0] == "-C":
-            repo = rest[1]
-            rest = rest[2:]
+        elif head in SHELLS and depth < 3:
+            for j in range(1, len(tokens) - 1):
+                if re.match(r"^-[a-z]*c$", tokens[j]):
+                    yield from git_calls(tokens[j + 1], depth + 1)
+                    break
+        elif head == "git":
+            rest, repo = tokens[1:], None
+            while rest and rest[0].startswith("-"):
+                if rest[0] == "-C" and len(rest) >= 2:
+                    repo = rest[1] if repo is None or os.path.isabs(rest[1]) \
+                        else os.path.join(repo, rest[1])
+                    rest = rest[2:]
+                elif rest[0] in GIT_ARG_OPTS and len(rest) >= 2:
+                    rest = rest[2:]
+                else:
+                    rest = rest[1:]
+            yield (repo or cd), rest
+# --- end git_calls ---
+
+
+def push_segments(command):
+    """(repo, push args) for every `git push` in the line; repo from -C or an earlier cd."""
+    for repo, rest in git_calls(command):
         if rest and rest[0] == "push":
-            yield (repo or cd), rest[1:]
+            yield repo, rest[1:]
 
 
 def parse_push(args):
@@ -77,7 +136,7 @@ def main():
     except ValueError:
         return 0
     command = (payload.get("tool_input") or {}).get("command") or ""
-    if not re.search(r"\bgit\b.*\bpush\b", command):
+    if not re.search(r"\bgit\b.*\bpush\b", command, re.S):
         return 0
     cwd = payload.get("cwd") or os.getcwd()
 
