@@ -29,6 +29,17 @@ Related: [claude-account-guard](https://github.com/fseitun/claude-account-guard)
 - reap-worktrees changes nothing without `--apply`, and never uses `--force`.
 - The stale-process skill only kills process groups that have no clients. It never deletes a docker volume unless the stack is a throwaway e2e stack, and it never touches stacks listed in `protected-stacks`.
 
+## Tests and evals
+
+A guardrail is code that decides when to step in, plus a message that decides what the agent does next. [`tests/`](tests) checks the code: which commands count as heavy, which `git stash` forms are blocked, a real behind-branch push on a throwaway remote, and the send wrapper's argument rules. [`evals/`](evals) checks the message: put a model in the situation, ask for its next step, and grade it, against a baseline that only says "blocked".
+
+```bash
+python3 -m unittest discover -s tests -t tests   # free, about a second
+evals/run.py --save                               # 72 claude -p calls, about $1.50
+```
+
+Known gaps stay visible as expected failures: `no-git-stash` doesn't yet see `bash -c 'git stash'`, `env X=1 git stash` or `git --no-pager stash`.
+
 ## License
 
 MIT

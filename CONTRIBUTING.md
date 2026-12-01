@@ -13,6 +13,13 @@ No build step. Before opening a PR, run what you changed on Linux and say in the
 ```bash
 python3 -m py_compile path/to/file.py
 bash -n path/to/script.sh
+python3 -m unittest discover -s tests -t tests
+```
+
+If you change a message an agent reads (a hook's block or deny text, or a skill's rules), also run the evals for that piece and paste the table in the PR. They need a logged-in `claude` CLI and cost tokens, so they never run by default:
+
+```bash
+evals/run.py --case <piece>
 ```
 
 ## License
